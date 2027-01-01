@@ -626,6 +626,7 @@ class IHUB_FroniusDriver implements IHUB_InverterDriverInterface
 
     public function writeControl($mb, $hub, $ident, $value)
     {
+        IPS_LogMessage('InverterHub', "writeControl: $ident = " . json_encode($value));
                 if ($ident === 'ctl_wlim') {
             if ($hub->GetPropBool('GroupLimit')) {
                 $this->writeLimit($mb, $hub, (float)$value);
@@ -683,6 +684,10 @@ class IHUB_FroniusDriver implements IHUB_InverterDriverInterface
         if (!$ok) {
             IPS_LogMessage('InverterHub', 'Fronius: Leistungsgrenze nicht geschrieben: ' . $mb->lastError);
         }
+        $c = $this->readControls($mb);
+IPS_LogMessage('InverterHub', 'Limit: ok=' . (int)$ok . ' Fehler=' . $mb->lastError
+    . ' Ena=' . ($c ? $mb->u16($c[1], 7) : '?')
+    . ' Pct=' . ($c ? $mb->u16($c[1], 3) : '?'));
         $this->readLimit($mb, $hub);
     }
 }
