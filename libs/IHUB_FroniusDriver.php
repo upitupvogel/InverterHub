@@ -100,7 +100,7 @@ class IHUB_FroniusDriver implements IHUB_InverterDriverInterface
             // Fernsteuerung des Speichers (SunSpec Model 124), UNGETESTET: Vorgabe aus, gemeinsame Schicht IHUB_RemoteControl
             'GroupControl' => ['caption' => 'Remote control of the battery (untested: built from the Fronius document and other projects, off by default)', 'default' => false, 'vars' => IHUB_RemoteControl::vars()],
      
-                    'GroupLimit' => ['caption' => 'Active power limit (untested, SunSpec Model 123)', 'default' => false, 'vars' => [
+                    'GroupLimit' => ['caption' => 'Active power limit (SunSpec Model 123)', 'default' => false, 'vars' => [
                 ['ctl_wlim', 'Power limit (100 = off)', 'F', 'FRO.Limit', true, 'control', 'SunSpec Model 123 WMaxLimPct'],
                 ['ctl_wlim_w', 'Power limit (W)', 'F', 'FRO.LimitW', true, 'control', 'SunSpec Model 123 WMaxLimPct, Model 121 WMax'],
             ]],
