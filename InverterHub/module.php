@@ -3299,6 +3299,17 @@ $json = json_encode([
 
     // Skala einer Leistungsvorgabe in W an die Maximalleistung DIESES Geräts anpassen. Eigenes Profil je Instanz, weil sich
     // mehrere Wechselrichter ein gemeinsames Profil gegenseitig überschreiben würden. Aufgeräumt wird in Destroy().
+    // SetBuffer/GetBuffer sind in IPSModule geschützt; Treiber greifen über diese öffentlichen Wrapper darauf zu.
+    public function DriverBufferSet(string $key, string $value): void
+    {
+        $this->SetBuffer($key, $value);
+    }
+
+    public function DriverBufferGet(string $key): string
+    {
+        return (string)$this->GetBuffer($key);
+    }
+
     public function SetPowerScale(string $ident, float $maxW)
     {
         $vid = $this->FindVarByIdent($ident);

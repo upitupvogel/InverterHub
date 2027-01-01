@@ -687,7 +687,7 @@ class IHUB_FroniusDriver implements IHUB_InverterDriverInterface
 
         $max = $this->readWMax($mb, $models[121] ?? null);
         if ($max !== null) {
-            $hub->SetBuffer('FroniusWMax', (string)$max);   // Rückfall für den Schreibweg
+            $hub->DriverBufferSet('FroniusWMax', (string)$max);   // Rückfall für den Schreibweg
             $hub->SetPowerScale('ctl_wlim_w', $max);
             $hub->SetVarFloat('ctl_wlim_w', $pct / 100.0 * $max);
         }
@@ -722,7 +722,7 @@ class IHUB_FroniusDriver implements IHUB_InverterDriverInterface
     // Zuletzt im Lesezyklus gelesene Maximalleistung (in W), null wenn noch keine vorliegt.
     private function lastWMax($hub): ?float
     {
-        $v = (float)$hub->GetBuffer('FroniusWMax');
+        $v = (float)$hub->DriverBufferGet('FroniusWMax');
         return $v > 0 ? $v : null;
     }
 
