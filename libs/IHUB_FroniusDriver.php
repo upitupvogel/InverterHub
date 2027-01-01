@@ -641,8 +641,10 @@ class IHUB_FroniusDriver implements IHUB_InverterDriverInterface
             }
             $pct = (float)$value;
             if ($ident === 'ctl_wlim_w') {
-                $max = $this->readWMax($mb, $this->findModel($mb, 121));
+                // Im Schreibmoment nicht lesbar: letzter Wert aus dem Lesezyklus, sonst keine Grenze.
+                $max = $this->readWMax($mb, $this->findModel($mb, 121)) ?? $this->lastWMax($hub);
                 if ($max === null) {
+                    $this->logModelChain($mb, $hub);
                     $hub->WarnUser(IHUB_Text::t('Fronius: the maximum power (SunSpec model 121) could not be read, the power limit was not set.'));
                     return;
                 }
@@ -685,6 +687,7 @@ class IHUB_FroniusDriver implements IHUB_InverterDriverInterface
 
         $max = $this->readWMax($mb, $models[121] ?? null);
         if ($max !== null) {
+            $hub->SetBuffer('FroniusWMax', (string)$max);   // Rückfall für den Schreibweg
             $hub->SetPowerScale('ctl_wlim_w', $max);
             $hub->SetVarFloat('ctl_wlim_w', $pct / 100.0 * $max);
         }
@@ -714,6 +717,35 @@ class IHUB_FroniusDriver implements IHUB_InverterDriverInterface
             $hub->WarnUser(IHUB_Text::t('Fronius: the power limit was not written: %s', $mb->lastError));
         }
         $this->readLimit($mb, $hub);
+    }
+
+    // Zuletzt im Lesezyklus gelesene Maximalleistung (in W), null wenn noch keine vorliegt.
+    private function lastWMax($hub): ?float
+    {
+        $v = (float)$hub->GetBuffer('FroniusWMax');
+        return $v > 0 ? $v : null;
+    }
+
+    // Diagnose: Modellkette (ID(Länge)) einmal je Meldungstext ins Meldungslog, wenn die Maximalleistung fehlt.
+    private function logModelChain($mb, $hub): void
+    {
+        $ids = [];
+        $addr = 40002;
+        for ($i = 0; $i < 30; $i++) {
+            $hdr = $mb->readHolding($addr, 2);
+            if ($hdr === null) {
+                $ids[] = 'Lesefehler bei ' . $addr;
+                break;
+            }
+            $id = $mb->u16($hdr, 0);
+            if ($id === 0xFFFF) {
+                break;
+            }
+            $len = $mb->u16($hdr, 1);
+            $ids[] = $id . '(' . $len . ')';
+            $addr += 2 + $len;
+        }
+        $hub->WarnOnce('fronius_chain', IHUB_Text::t('Fronius: model chain (ID(length)): %s', implode(' ', $ids)));
     }
 
     // Maximalleistung WMax aus Model 121 in W, null wenn nicht lesbar.
