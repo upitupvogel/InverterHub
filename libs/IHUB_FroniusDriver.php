@@ -99,7 +99,11 @@ class IHUB_FroniusDriver implements IHUB_InverterDriverInterface
         ] + [
             // Fernsteuerung des Speichers (SunSpec Model 124), UNGETESTET: Vorgabe aus, gemeinsame Schicht IHUB_RemoteControl
             'GroupControl' => ['caption' => 'Remote control of the battery (untested: built from the Fronius document and other projects, off by default)', 'default' => false, 'vars' => IHUB_RemoteControl::vars()],
-        ];
+     
+                    'GroupLimit' => ['caption' => 'Active power limit (untested, SunSpec Model 123)', 'default' => false, 'vars' => [
+                ['ctl_wlim', 'Power limit (100 = off)', 'F', 'FRO.Limit', true, 'device', 'SunSpec Model 123 WMaxLimPct'],
+            ]],
+               ];
     }
 
     public function getExtraBooleanProperties()
@@ -180,6 +184,7 @@ class IHUB_FroniusDriver implements IHUB_InverterDriverInterface
             'FRO.KOhm'   => [VARIABLETYPE_FLOAT, ' kΩ', 0.0, 100000.0, 1.0, 0],
             'FRO.Hertz'  => [VARIABLETYPE_FLOAT, ' Hz',     45.0,    65.0, 0.01, 2],
             'FRO.Soc'    => [VARIABLETYPE_FLOAT, ' %',        0.0,   100.0, 0.1,  1],
+            'FRO.Limit'  => [VARIABLETYPE_FLOAT, ' %', 0.0, 100.0, 1.0, 0],
         ] + IHUB_RemoteControl::profiles();
     }
 
@@ -405,6 +410,9 @@ class IHUB_FroniusDriver implements IHUB_InverterDriverInterface
                 $hub->SetVarFloat('meter_exp', $me['exp']); // Produced / Einspeisung
             }
         }
+                if ($hub->GetPropBool('GroupLimit')) {
+            $this->readLimit($mb, $hub);   // zeigt, was im Wechselrichter wirklich eingestellt ist
+        }
 
         return true;
     }
@@ -618,9 +626,63 @@ class IHUB_FroniusDriver implements IHUB_InverterDriverInterface
 
     public function writeControl($mb, $hub, $ident, $value)
     {
+                if ($ident === 'ctl_wlim') {
+            if ($hub->GetPropBool('GroupLimit')) {
+                $this->writeLimit($mb, $hub, (float)$value);
+            }
+            return;
+        }
         // Nur die gemeinsame Fernsteuerung (SunSpec Model 124), UNGETESTET (rc_tested = false); keine weiteren Schreibwege.
         if (strpos($ident, 'ctl_rc_') === 0) {
             IHUB_RemoteControl::control(new IHUB_RemoteFronius(), $mb, $hub, $ident, $value);
         }
+    }
+        private function readControls($mb): ?array
+    {
+        $m = $this->findModel($mb, 123);
+        if ($m === null || $m[1] < 24) {
+            return null;
+        }
+        $blk = $mb->readHolding($m[0], 24);
+        if ($blk === null || $mb->u16($blk, 21) === 0x8000) {
+            return null;
+        }
+        return [$m[0], $blk, $this->sfVal($mb->u16($blk, 21))];
+    }
+
+    private function readLimit($mb, $hub): void
+    {
+        $c = $this->readControls($mb);
+        if ($c === null) {
+            return;
+        }
+        [, $blk, $sf] = $c;
+        $active = $mb->u16($blk, 7) === 1;
+        $hub->SetVarFloat('ctl_wlim', $active ? $mb->u16($blk, 3) * pow(10, $sf) : 100.0);
+    }
+
+    private function writeLimit($mb, $hub, float $pct): void
+    {
+        $pct = max(0.0, min(100.0, $pct));
+        $c = $this->readControls($mb);
+        if ($c === null) {
+            IPS_LogMessage('InverterHub', 'Fronius: SunSpec Model 123 nicht lesbar, Grenze nicht gesetzt');
+            return;
+        }
+        [$base, , $sf] = $c;
+
+        if ($pct >= 100.0) {
+            $ok = $mb->writeSingle($base + 7, 0);          // Begrenzung aus
+        } else {
+            $raw = (int)round($pct / pow(10, $sf));
+            // WMaxLimPct, WinTms, RvrtTms, RmpTms, Ena in einem Befehl.
+            // RvrtTms = 0: Grenze bleibt, bis sie wieder abgeschaltet wird.
+            $ok = $mb->writeMultiple($base + 3, [$raw, 0, 0, 0, 1]);
+        }
+
+        if (!$ok) {
+            IPS_LogMessage('InverterHub', 'Fronius: Leistungsgrenze nicht geschrieben: ' . $mb->lastError);
+        }
+        $this->readLimit($mb, $hub);
     }
 }
