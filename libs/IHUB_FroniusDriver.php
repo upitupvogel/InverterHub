@@ -102,6 +102,7 @@ class IHUB_FroniusDriver implements IHUB_InverterDriverInterface
      
                     'GroupLimit' => ['caption' => 'Active power limit (untested, SunSpec Model 123)', 'default' => false, 'vars' => [
                 ['ctl_wlim', 'Power limit (100 = off)', 'F', 'FRO.Limit', true, 'control', 'SunSpec Model 123 WMaxLimPct'],
+                ['ctl_wlim_w', 'Power limit (W)', 'F', 'FRO.LimitW', true, 'control', 'SunSpec Model 123 WMaxLimPct, Model 121 WMax'],
             ]],
                ];
     }
@@ -185,6 +186,7 @@ class IHUB_FroniusDriver implements IHUB_InverterDriverInterface
             'FRO.Hertz'  => [VARIABLETYPE_FLOAT, ' Hz',     45.0,    65.0, 0.01, 2],
             'FRO.Soc'    => [VARIABLETYPE_FLOAT, ' %',        0.0,   100.0, 0.1,  1],
             'FRO.Limit'  => [VARIABLETYPE_FLOAT, ' %', 0.0, 100.0, 1.0, 0],
+            'FRO.LimitW' => [VARIABLETYPE_FLOAT, ' W', 0.0, 15000.0, 100.0, 0],
         ] + IHUB_RemoteControl::profiles();
     }
 
@@ -627,12 +629,17 @@ class IHUB_FroniusDriver implements IHUB_InverterDriverInterface
     public function writeControl($mb, $hub, $ident, $value)
     {
         IPS_LogMessage('InverterHub', "writeControl: $ident = " . json_encode($value));
-                if ($ident === 'ctl_wlim') {
-            if ($hub->GetPropBool('GroupLimit')) {
-                $this->writeLimit($mb, $hub, (float)$value);
-            }
-            return;
+      if ($ident === 'ctl_wlim_w') {
+    if ($hub->GetPropBool('GroupLimit')) {
+        $max = $this->readWMax($mb);
+        if ($max === null) {
+            $hub->WarnUser('Fronius: Maximalleistung nicht lesbar, Grenze nicht gesetzt');
+        } else {
+            $this->writeLimit($mb, $hub, (float)$value / $max * 100.0);
         }
+    }
+    return;
+}
         // Nur die gemeinsame Fernsteuerung (SunSpec Model 124), UNGETESTET (rc_tested = false); keine weiteren Schreibwege.
         if (strpos($ident, 'ctl_rc_') === 0) {
             IHUB_RemoteControl::control(new IHUB_RemoteFronius(), $mb, $hub, $ident, $value);
@@ -659,7 +666,12 @@ class IHUB_FroniusDriver implements IHUB_InverterDriverInterface
         }
         [, $blk, $sf] = $c;
         $active = $mb->u16($blk, 7) === 1;
-        $hub->SetVarFloat('ctl_wlim', $active ? $mb->u16($blk, 3) * pow(10, $sf) : 100.0);
+$pct = $active ? $mb->u16($blk, 3) * pow(10, $sf) : 100.0;
+$hub->SetVarFloat('ctl_wlim', $pct);
+$max = $this->readWMax($mb);
+if ($max !== null) {
+    $hub->SetVarFloat('ctl_wlim_w', $pct / 100.0 * $max);
+}
     }
 
     private function writeLimit($mb, $hub, float $pct): void
@@ -690,4 +702,18 @@ IPS_LogMessage('InverterHub', 'Limit: ok=' . (int)$ok . ' Fehler=' . $mb->lastEr
     . ' Pct=' . ($c ? $mb->u16($c[1], 3) : '?'));
         $this->readLimit($mb, $hub);
     }
+
+    private function readWMax($mb): ?float
+{
+    $m = $this->findModel($mb, 121);
+    if ($m === null || $m[1] < 21) {
+        return null;
+    }
+    $blk = $mb->readHolding($m[0], 21);
+    if ($blk === null || $mb->u16($blk, 0) === 0xFFFF) {
+        return null;
+    }
+    $w = $mb->u16($blk, 0) * pow(10, $this->sfVal($mb->u16($blk, 20)));
+    return $w > 0 ? (float)$w : null;
+}
 }
