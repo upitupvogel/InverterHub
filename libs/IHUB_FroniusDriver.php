@@ -20,23 +20,30 @@ class IHUB_FroniusDriver implements IHUB_InverterDriverInterface
     // dem gewünschten Model und gibt [Startadresse Nutzdaten, Länge] zurück.
     private function findModel($mb, $wantedModelId)
     {
+        return $this->findModels($mb, [$wantedModelId])[$wantedModelId] ?? null;
+    }
+
+    // Wie findModel, aber für mehrere Models in EINEM Durchlauf der Kette: [Model-ID => [Startadresse, Länge]].
+    private function findModels($mb, array $wanted): array
+    {
+        $found = [];
         $addr = 40002; // hinter dem 2-Register-Common-Marker "SunS"
-        for ($i = 0; $i < 20; $i++) {
+        for ($i = 0; $i < 20 && count($found) < count($wanted); $i++) {
             $hdr = $mb->readHolding($addr, 2);
             if ($hdr === null) {
-                return null;
+                break;
             }
             $modelId = $mb->u16($hdr, 0);
             $len     = $mb->u16($hdr, 1);
             if ($modelId === 0xFFFF) {
-                return null; // End Block erreicht
+                break; // End Block erreicht
             }
-            if ($modelId === $wantedModelId) {
-                return [$addr + 2, $len];
+            if (in_array($modelId, $wanted, true) && !isset($found[$modelId])) {
+                $found[$modelId] = [$addr + 2, $len];
             }
             $addr += 2 + $len;
         }
-        return null;
+        return $found;
     }
 
     public function getBaseVars()
@@ -99,12 +106,11 @@ class IHUB_FroniusDriver implements IHUB_InverterDriverInterface
         ] + [
             // Fernsteuerung des Speichers (SunSpec Model 124), UNGETESTET: Vorgabe aus, gemeinsame Schicht IHUB_RemoteControl
             'GroupControl' => ['caption' => 'Remote control of the battery (untested: built from the Fronius document and other projects, off by default)', 'default' => false, 'vars' => IHUB_RemoteControl::vars()],
-     
-                    'GroupLimit' => ['caption' => 'Active power limit (SunSpec Model 123)', 'default' => false, 'vars' => [
+            'GroupLimit' => ['caption' => 'Active power limit (SunSpec Model 123)', 'default' => false, 'vars' => [
                 ['ctl_wlim', 'Power limit (100 = off)', 'F', 'FRO.Limit', true, 'control', 'SunSpec Model 123 WMaxLimPct'],
                 ['ctl_wlim_w', 'Power limit (W)', 'F', 'FRO.LimitW', true, 'control', 'SunSpec Model 123 WMaxLimPct, Model 121 WMax'],
             ]],
-               ];
+        ];
     }
 
     public function getExtraBooleanProperties()
@@ -186,7 +192,7 @@ class IHUB_FroniusDriver implements IHUB_InverterDriverInterface
             'FRO.Hertz'  => [VARIABLETYPE_FLOAT, ' Hz',     45.0,    65.0, 0.01, 2],
             'FRO.Soc'    => [VARIABLETYPE_FLOAT, ' %',        0.0,   100.0, 0.1,  1],
             'FRO.Limit'  => [VARIABLETYPE_FLOAT, ' %', 0.0, 100.0, 1.0, 0],
-            'FRO.LimitW' => [VARIABLETYPE_FLOAT, ' W', 0.0, 15000.0, 100.0, 0],
+            'FRO.LimitW' => [VARIABLETYPE_FLOAT, ' W', 0.0, 100000.0, 100.0, 0],
         ] + IHUB_RemoteControl::profiles();
     }
 
@@ -412,8 +418,8 @@ class IHUB_FroniusDriver implements IHUB_InverterDriverInterface
                 $hub->SetVarFloat('meter_exp', $me['exp']); // Produced / Einspeisung
             }
         }
-                if ($hub->GetPropBool('GroupLimit')) {
-            $this->readLimit($mb, $hub);   // zeigt, was im Wechselrichter wirklich eingestellt ist
+        if ($hub->GetPropBool('GroupLimit')) {
+            $this->readLimit($mb, $hub);
         }
 
         return true;
@@ -628,26 +634,32 @@ class IHUB_FroniusDriver implements IHUB_InverterDriverInterface
 
     public function writeControl($mb, $hub, $ident, $value)
     {
-        IPS_LogMessage('InverterHub', "writeControl: $ident = " . json_encode($value));
-      if ($ident === 'ctl_wlim_w') {
-    if ($hub->GetPropBool('GroupLimit')) {
-        $max = $this->readWMax($mb);
-        if ($max === null) {
-            $hub->WarnUser('Fronius: Maximalleistung nicht lesbar, Grenze nicht gesetzt');
-        } else {
-            $this->writeLimit($mb, $hub, (float)$value / $max * 100.0);
+        // Leistungsbegrenzung (SunSpec Model 123), in Prozent oder in Watt.
+        if ($ident === 'ctl_wlim' || $ident === 'ctl_wlim_w') {
+            if (!$hub->GetPropBool('GroupLimit')) {
+                return;
+            }
+            $pct = (float)$value;
+            if ($ident === 'ctl_wlim_w') {
+                $max = $this->readWMax($mb, $this->findModel($mb, 121));
+                if ($max === null) {
+                    $hub->WarnUser(IHUB_Text::t('Fronius: the maximum power (SunSpec model 121) could not be read, the power limit was not set.'));
+                    return;
+                }
+                $pct = $pct / $max * 100.0;
+            }
+            $this->writeLimit($mb, $hub, $pct);
+            return;
         }
-    }
-    return;
-}
-        // Nur die gemeinsame Fernsteuerung (SunSpec Model 124), UNGETESTET (rc_tested = false); keine weiteren Schreibwege.
+        // Fernsteuerung des Speichers über die gemeinsame Schicht (SunSpec Model 124), UNGETESTET (rc_tested = false).
         if (strpos($ident, 'ctl_rc_') === 0) {
             IHUB_RemoteControl::control(new IHUB_RemoteFronius(), $mb, $hub, $ident, $value);
         }
     }
-        private function readControls($mb): ?array
+
+    // Model 123 lesen: [Startadresse, Block, Skalierung der Prozentwerte] oder null.
+    private function readControls($mb, ?array $m): ?array
     {
-        $m = $this->findModel($mb, 123);
         if ($m === null || $m[1] < 24) {
             return null;
         }
@@ -658,28 +670,33 @@ class IHUB_FroniusDriver implements IHUB_InverterDriverInterface
         return [$m[0], $blk, $this->sfVal($mb->u16($blk, 21))];
     }
 
+    // Zeigt, was im Wechselrichter wirklich eingestellt ist.
     private function readLimit($mb, $hub): void
     {
-        $c = $this->readControls($mb);
+        $models = $this->findModels($mb, [121, 123]);
+        $c = $this->readControls($mb, $models[123] ?? null);
         if ($c === null) {
             return;
         }
         [, $blk, $sf] = $c;
         $active = $mb->u16($blk, 7) === 1;
-$pct = $active ? $mb->u16($blk, 3) * pow(10, $sf) : 100.0;
-$hub->SetVarFloat('ctl_wlim', $pct);
-$max = $this->readWMax($mb);
-if ($max !== null) {
-    $hub->SetVarFloat('ctl_wlim_w', $pct / 100.0 * $max);
-}
+        $pct = $active ? $mb->u16($blk, 3) * pow(10, $sf) : 100.0;
+        $hub->SetVarFloat('ctl_wlim', $pct);
+
+        $max = $this->readWMax($mb, $models[121] ?? null);
+        if ($max !== null) {
+            $hub->SetPowerScale('ctl_wlim_w', $max);
+            $hub->SetVarFloat('ctl_wlim_w', $pct / 100.0 * $max);
+        }
     }
 
+    // Fehler gehen über WarnUser, damit das Hauptmodul den Schreibzugriff als fehlgeschlagen zählt.
     private function writeLimit($mb, $hub, float $pct): void
     {
         $pct = max(0.0, min(100.0, $pct));
-        $c = $this->readControls($mb);
+        $c = $this->readControls($mb, $this->findModel($mb, 123));
         if ($c === null) {
-            IPS_LogMessage('InverterHub', 'Fronius: SunSpec Model 123 nicht lesbar, Grenze nicht gesetzt');
+            $hub->WarnUser(IHUB_Text::t('Fronius: SunSpec model 123 could not be read, the power limit was not set.'));
             return;
         }
         [$base, , $sf] = $c;
@@ -694,26 +711,22 @@ if ($max !== null) {
         }
 
         if (!$ok) {
-            IPS_LogMessage('InverterHub', 'Fronius: Leistungsgrenze nicht geschrieben: ' . $mb->lastError);
+            $hub->WarnUser(IHUB_Text::t('Fronius: the power limit was not written: %s', $mb->lastError));
         }
-        $c = $this->readControls($mb);
-IPS_LogMessage('InverterHub', 'Limit: ok=' . (int)$ok . ' Fehler=' . $mb->lastError
-    . ' Ena=' . ($c ? $mb->u16($c[1], 7) : '?')
-    . ' Pct=' . ($c ? $mb->u16($c[1], 3) : '?'));
         $this->readLimit($mb, $hub);
     }
 
-    private function readWMax($mb): ?float
-{
-    $m = $this->findModel($mb, 121);
-    if ($m === null || $m[1] < 21) {
-        return null;
+    // Maximalleistung WMax aus Model 121 in W, null wenn nicht lesbar.
+    private function readWMax($mb, ?array $m): ?float
+    {
+        if ($m === null || $m[1] < 21) {
+            return null;
+        }
+        $blk = $mb->readHolding($m[0], 21);
+        if ($blk === null || $mb->u16($blk, 0) === 0xFFFF) {
+            return null;
+        }
+        $w = $mb->u16($blk, 0) * pow(10, $this->sfVal($mb->u16($blk, 20)));
+        return $w > 0 ? (float)$w : null;
     }
-    $blk = $mb->readHolding($m[0], 21);
-    if ($blk === null || $mb->u16($blk, 0) === 0xFFFF) {
-        return null;
-    }
-    $w = $mb->u16($blk, 0) * pow(10, $this->sfVal($mb->u16($blk, 20)));
-    return $w > 0 ? (float)$w : null;
-}
 }

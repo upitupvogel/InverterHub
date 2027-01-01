@@ -3297,6 +3297,44 @@ $json = json_encode([
         $this->SetBuffer('RcStamp_' . $key, (string)$ts);
     }
 
+    // Skala einer Leistungsvorgabe in W an die Maximalleistung DIESES Geräts anpassen. Eigenes Profil je Instanz, weil sich
+    // mehrere Wechselrichter ein gemeinsames Profil gegenseitig überschreiben würden. Aufgeräumt wird in Destroy().
+    public function SetPowerScale(string $ident, float $maxW)
+    {
+        $vid = $this->FindVarByIdent($ident);
+        if (!$vid || $maxW <= 0) {
+            return;
+        }
+        $name = $this->PowerScaleProfile();
+        if (!IPS_VariableProfileExists($name)) {
+            IPS_CreateVariableProfile($name, VARIABLETYPE_FLOAT);
+            IPS_SetVariableProfileDigits($name, 0);
+            IPS_SetVariableProfileText($name, '', ' W');
+        }
+        if ((float)IPS_GetVariableProfile($name)['MaxValue'] !== $maxW) {
+            IPS_SetVariableProfileValues($name, 0.0, $maxW, 100.0);
+        }
+        // Standardprofil über RegisterVariable* setzen (Store-Punkt 28), ID, Name und Position bleiben.
+        if (IPS_GetVariable($vid)['VariableProfile'] !== $name) {
+            $this->RegisterVariableFloat($ident, IPS_GetName($vid), $name, IPS_GetObject($vid)['ObjectPosition']);
+        }
+    }
+
+    private function PowerScaleProfile(): string
+    {
+        return 'IHUB.PowerScale.' . $this->InstanceID;
+    }
+
+    public function Destroy()
+    {
+        // Destroy läuft auch beim Beenden und Aktualisieren: das Profil nur löschen, wenn die Instanz wirklich weg ist.
+        $name = $this->PowerScaleProfile();
+        if (!IPS_InstanceExists($this->InstanceID) && IPS_VariableProfileExists($name)) {
+            IPS_DeleteVariableProfile($name);
+        }
+        parent::Destroy();
+    }
+
     // Wie GetPropInt, für Text-Eigenschaften (z. B. VictronPortalID).
     public function GetPropStr(string $name)
     {
