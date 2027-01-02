@@ -3,7 +3,7 @@
 [Deutsche Version: README.md](README.md)
 
 ![Symcon](https://img.shields.io/badge/Symcon-PHP%20module-blue)
-![Module version](https://img.shields.io/badge/Version-0.99.21-informational)
+![Module version](https://img.shields.io/badge/Version-0.100.0-informational)
 ![Symcon version](https://img.shields.io/badge/Symcon-%E2%89%A5%209.0-orange)
 ![License](https://img.shields.io/badge/License-PolyForm%20Noncommercial%201.0.0-lightgrey)
 [![PayPal](https://img.shields.io/badge/PayPal-Donate-blue?logo=paypal)](https://paypal.me/DietmarGureth)
@@ -122,7 +122,7 @@ limit, no documentation available).
 
 ### InverterHubMqttBridge (Hoymiles MS-A2 via MQTT, preview)
 
-A small add-on module ("NRG-Stack InverterHub Bridge (MQTT)") that connects InverterHub instances
+A small add-on module ("InverterHub Fork Bridge (MQTT)") that connects InverterHub instances
 to the **Symcon MQTT server**. The Hoymiles MS-A2 (storage) does not speak Modbus but sends via
 MQTT.
 
@@ -143,7 +143,7 @@ the device).
 
 ### InverterHubBridge (Symcon ModBus gateway)
 
-A small add-on module ("NRG-Stack InverterHub Bridge (ModBus gateway)") that connects an
+A small add-on module ("InverterHub Fork Bridge (ModBus gateway)") that connects an
 InverterHub instance to a **native ModBus gateway** of Symcon, for example the built-in RS485 port
 of the Symbox. External RTU-to-TCP gateways (e.g. Waveshare/USR) do not need it; they keep working
 via "Direct" with IP address and port.
@@ -165,11 +165,12 @@ enters it), then **Apply**. An existing bridge on the same gateway is reused.
 - **Not usable in gateway mode:** drivers that open a direct connection of their own for additional
   devices (meter with Fronius, SMA and SolarEdge, Victron).
 
-### Tiles (`InverterHubTile`, `InverterHubEnergy`, `InverterHubMonitor`) — superseded
+### Tiles (`InverterHubTile`, `InverterHubEnergy`, `InverterHubMonitor`) — removed (since 0.100.0)
 
-The task of the visualization (power flow tile, Sankey diagram, monitoring/diagnostics) is now
-handled by [NRGDashboard](https://github.com/DG65/NRGDashboard). The three modules remain on
-`beta`/`main` so that existing instances keep working. Their full documentation stays in the git
+The task of the visualization (power flow tile, Sankey diagram, monitoring/diagnostics) is handled
+by [NRGDashboard](https://github.com/DG65/NRGDashboard). The three modules have been removed from
+this repository in this version. Existing instances of these modules no longer work and must be
+deleted. Their full documentation stays in the git
 history of this repository.
 
 ## Fronius and SMA: note on SunSpec discovery

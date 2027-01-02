@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.100.0 (2027-01-02)
+
+- **Entfernt: Kacheln Stromfluss (`InverterHubTile`), Energiefluss-Sankey (`InverterHubEnergy`) und Monitoring (`InverterHubMonitor`).** Die Aufgabe übernimmt NRGDashboard. Bestehende Instanzen dieser drei Module funktionieren nach dem Update nicht mehr und müssen gelöscht werden. Die Hinweise zur Hauslast im Hauptmodul verweisen nicht mehr auf die Kachel.
+- **Anzeigenamen:** Die Aliase heißen jetzt „InverterHub Fork …“ (statt „NRG-Stack InverterHub …“), die Zusatzmodule ebenso. Klassen- und Modulnamen bleiben unverändert.
+
 ## 0.99.21 (2027-01-02)
 
 - **Modulname wieder gleich dem Klassennamen.** Symcon leitet den Klassennamen aus dem Feld „name“ in `module.json` ab. Mit „InverterHub Fork“ suchte es die Klasse „InverterHubFork“ und scheiterte beim Anlegen der Instanz. Der Modulname bleibt „InverterHub“, der Bibliotheksname lautet weiter „InverterHub Fork“.

@@ -87,10 +87,10 @@ $chk(strpos($src, "'caption'      => 'NRG-Stack bridge (ModBus gateway or MQTT)'
 $chk(strpos($src, "'caption' => 'Create bridge and connect'") !== false && strpos($src, '… und Brücke') === false, 'Knopf "Brücke anlegen und verbinden" (ohne Auslassungspunkte), nirgends mehr im Modul');
 $chk(strpos($src, "'caption' => 'Please set up the connection.'") !== false && strpos($src, 'Bitte die Brücke zum ModBus Gateway eintragen') === false && strpos($src, "'Bitte IP-Adresse oder Hostname eintragen.'") === false, 'Statuszeile 104 in jedem Verbindungsweg neutral (folgt dem gespeicherten Stand)');
 $chk(strpos($src, 'no answer via the bridge') !== false && strpos($src, "'Connection error – inverter not reachable.'") !== false, 'Statuszeile 201 je Verbindungsweg (Bruecke / Direkt)');
-// --- genau EIN Alias je Modul, Muster "NRG-Stack InverterHub ..." (Mstaudi/MeterHub 20.09.2026)
-foreach (['InverterHub', 'InverterHubDiscovery', 'InverterHubBridge', 'InverterHubTile', 'InverterHubMonitor', 'InverterHubEnergy'] as $mod) {
+// --- genau EIN Alias je Modul, Muster "InverterHub Fork ..." (Mstaudi/MeterHub 20.09.2026)
+foreach (['InverterHub', 'InverterHubDiscovery', 'InverterHubBridge'] as $mod) {
     $j = json_decode(file_get_contents($root . "/$mod/module.json"), true);
-    $chk(count($j['aliases']) === 1 && strpos($j['aliases'][0], 'NRG-Stack InverterHub') === 0, "$mod: genau ein Alias \"NRG-Stack InverterHub ...\"");
+    $chk(count($j['aliases']) === 1 && strpos($j['aliases'][0], 'InverterHub Fork') === 0, "$mod: genau ein Alias \"InverterHub Fork ...\"");
 }
 preg_match('/public function ApplyChanges\(.*?\n    \}\n/s', $src, $ac);
 $chk(preg_match("/gatewayMode && \\\$this->ReadPropertyInteger\('BridgeInstanceID'\) <= 0\).*?SetStatus\(104\)/s", $ac[0] ?? '') === 1, 'Gateway-Modus ohne Bruecke: Status 104, Timer aus');

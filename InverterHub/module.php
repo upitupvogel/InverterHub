@@ -111,8 +111,8 @@ class InverterHub extends IPSModule
         'SMA: new group "PV inputs A and B" with the DC power per input (e.g. for east/west arrays). At night and for an unused input it shows 0 W.',
         'New manufacturer: RCT Power Storage DC (own protocol on port 8899, read only, preview). Values and signs of grid and battery have been confirmed against the RCT app on an RCT Power Storage DC 10.0 (firmware 2.3.5689).',
         'All variables now sit directly under the instance, the subfolders (PV, battery, grid …) are gone (Symcon store requirement). Existing variables are moved up automatically when you apply; their IDs, archive data and links are kept.',
-        'New manufacturer: Hoymiles MS-A2 (storage, via MQTT instead of Modbus, preview without device test). Connection type "MQTT" with the new "NRG-Stack InverterHub Bridge (MQTT)" on the Symcon MQTT server; enter the device ID.',
-        'ModBus gateway (Symcon, e.g. the built-in RS485 port of the Symbox): now runs via the new "NRG-Stack InverterHub Bridge (ModBus gateway)". Under connection type "ModBus gateway (Symcon)" select the ModBus gateway, click "Create bridge and connect", then apply. If you had set up the gateway route directly on the instance with earlier beta versions: instance and history are kept, just select the gateway, click the button and apply. Direct connections are not affected, the note "requires a parent instance" disappears.',
+        'New manufacturer: Hoymiles MS-A2 (storage, via MQTT instead of Modbus, preview without device test). Connection type "MQTT" with the new "InverterHub Fork Bridge (MQTT)" on the Symcon MQTT server; enter the device ID.',
+        'ModBus gateway (Symcon, e.g. the built-in RS485 port of the Symbox): now runs via the new "InverterHub Fork Bridge (ModBus gateway)". Under connection type "ModBus gateway (Symcon)" select the ModBus gateway, click "Create bridge and connect", then apply. If you had set up the gateway route directly on the instance with earlier beta versions: instance and history are kept, just select the gateway, click the button and apply. Direct connections are not affected, the note "requires a parent instance" disappears.',
         'New inverter: FoxESS H1/H3 (read-only preview, beta).',
         'FoxESS H3 Smart / H3 Pro / KH: own driver for the newer register layout (holding 39xxx, as in Home Assistant) — read-only preview, please give feedback in the forum.',
         'SMA: several corrections to scaling, battery/PV detection and register access — values are now much more accurate.',
@@ -1630,7 +1630,7 @@ class InverterHub extends IPSModule
                         ['type' => 'Label', 'caption' => '• Huawei SUN2000: port 502, unit ID usually 1 (0/16 depending on the configuration). Enable Modbus TCP in the inverter.'],
                         ['type' => 'Label', 'caption' => '• Fronius: the smart meter is a Modbus device of its own with its own unit ID — adjustable in the field "Smart meter address" (default 200, e.g. 240 depending on the configuration).'],
                         ['type' => 'Label', 'caption' => '• SolaX: the inverter itself only speaks Modbus RTU. Modbus TCP only works via an additional SolaX monitoring module (Pocket WiFi/LAN) as a gateway — enter its IP address, not that of the inverter.'],
-                        ['type' => 'Label', 'caption' => 'ℹ️ Sign convention (module-wide): battery + = discharging / − = charging; grid meter + = feed-in / − = import. If a direction is wrong on your own system, the respective invert switch below helps — the InverterHubTile tile stays correct automatically.'],
+                        ['type' => 'Label', 'caption' => 'ℹ️ Sign convention (module-wide): battery + = discharging / − = charging; grid meter + = feed-in / − = import. If a direction is wrong on your own system, the respective invert switch below helps .'],
                         ['type' => 'Label', 'caption' => '🔄 If a migration to another hub module is planned: leave communication (Modbus/EMS control) disabled for now until the migration is complete — see MigrationsHub for details.'],
                         ['type' => 'Label', 'caption' => '🔌 ModBus gateway (Symcon, e.g. the built-in RS485 port of the Symbox): select connection type "ModBus gateway (Symcon)", select the native ModBus gateway, click "Create bridge and connect", apply. The bridge is a small add-on module of this library; one bridge serves exactly one device, whose address (unit ID) is set at the gateway as "Device ID". If the instance shows status 201, the connection test names the reason (no bridge, no gateway at the bridge, gateway inactive, no answer). External RTU-to-TCP gateways (e.g. Waveshare/USR) continue to work via "Direct".', 'visible' => $this->ReadPropertyString('ConnectionType') === 'gateway'],
                         ['type' => 'Label', 'caption' => '🛡️ Insulation resistance (Riso): available for GoodWe, Huawei, Sungrow, SMA and Kostal; optional for Growatt and Fronius (model-dependent, depending on the SunSpec register). Solis, SolaX, SolarEdge, Deye, Solplanet, Victron GX and FoxESS do not provide it.'],
@@ -1787,9 +1787,7 @@ This KOSTAL HTTP API does not provide a battery temperature, so it is not read i
                     'caption' => '🏠  External house load meter — input (optional)',
                     'expanded' => false,
                     'items' => [
-                        ['type' => 'Label', 'caption' => 'Input, not output: here you can optionally select an existing variable with the really MEASURED house load (e.g. a separate energy meter/Shelly at the house connection). Please select a real consumption meter (always positive) — not a grid/feed-in meter, which can become negative. If a meter is selected, the InverterHubTile tile uses it to show a more accurate load and the difference to the PV/grid/battery balance as "conversion losses" (inverter self-consumption, line losses). Without a selection it stays with the pure balance estimate.'],
-                        ['type' => 'Label', 'caption' => 'Note: you can OUTPUT the house load CALCULATED by the module as a variable of its own in the tile instance (InverterHubTile) → panel "Data source" → "Write calculated house load … to a variable".'],
-                        ['type' => 'Label', 'caption' => 'Priority if both fields are set: an "Actual house consumption" entered on the InverterHubTile instance itself always takes precedence over this field.'],
+                        ['type' => 'Label', 'caption' => 'Input, not output: here you can optionally select an existing variable with the really MEASURED house load (e.g. a separate energy meter/Shelly at the house connection). Please select a real consumption meter (always positive) — not a grid/feed-in meter, which can become negative.'],
                         ['type' => 'SelectVariable', 'name' => 'HouseLoadMeterID', 'caption' => 'External house load measurement variable (input)'],
                     ],
                 ],
@@ -2386,7 +2384,7 @@ $json = json_encode([
                 IPS_ApplyChanges($bridge);
                 $created = true;
             } catch (Throwable $e) {
-                return IHUB_Text::t('⚠️ Bridge could not be created: %s Is the library up to date (module "NRG-Stack InverterHub Bridge (MQTT)" present)?', $e->getMessage());
+                return IHUB_Text::t('⚠️ Bridge could not be created: %s Is the library up to date (module "InverterHub Fork Bridge (MQTT)" present)?', $e->getMessage());
             }
         }
         $this->UpdateFormField('BridgeInstanceID', 'value', $bridge);
@@ -2450,7 +2448,7 @@ $json = json_encode([
                 IPS_ApplyChanges($bridge);
                 $created = true;
             } catch (Throwable $e) {
-                return IHUB_Text::t('⚠️ Bridge could not be created: %s Is the library up to date (module "NRG-Stack InverterHub Bridge" present)?', $e->getMessage());
+                return IHUB_Text::t('⚠️ Bridge could not be created: %s Is the library up to date (module "InverterHub Fork Bridge" present)?', $e->getMessage());
             }
         }
         $this->UpdateFormField('BridgeInstanceID', 'value', $bridge);
@@ -2499,7 +2497,7 @@ $json = json_encode([
     {
         switch ($error) {
             case 'no_bridge':
-                return IHUB_Text::t('⚠️ No bridge selected. Create a "NRG-Stack InverterHub Bridge (ModBus gateway)" and select it here.');
+                return IHUB_Text::t('⚠️ No bridge selected. Create a "InverterHub Fork Bridge (ModBus gateway)" and select it here.');
             case 'not_connected':
                 return IHUB_Text::t('⚠️ The bridge is not connected to a ModBus gateway. Select a gateway in the bridge instance.');
             case 'parent_inactive':

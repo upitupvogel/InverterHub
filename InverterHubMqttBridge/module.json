@@ -4,7 +4,7 @@
   "type": 3,
   "vendor": "",
   "aliases": [
-    "NRG-Stack InverterHub Brücke (MQTT)"
+    "InverterHub Fork Brücke (MQTT)"
   ],
   "url": "https://github.com/DG65/NRGInverterHub",
   "parentRequirements": ["{043EA491-0325-4ADD-8FC2-A30C8EEB4D3F}"],

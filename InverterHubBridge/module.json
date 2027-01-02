@@ -4,7 +4,7 @@
   "type": 3,
   "vendor": "",
   "aliases": [
-    "NRG-Stack InverterHub Brücke (ModBus-Gateway)"
+    "InverterHub Fork Brücke (ModBus-Gateway)"
   ],
   "url": "https://github.com/DG65/NRGInverterHub",
   "parentRequirements": ["{E310B701-4AE7-458E-B618-EC13A1A6F6A8}"],

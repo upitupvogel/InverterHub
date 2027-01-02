@@ -4,7 +4,7 @@
 // IHUB_HoymilesMsa2Driver — Hoymiles MS-A2 (Speicher mit MQTT-Schnittstelle).
 //
 // ANDERS als alle anderen Treiber: kein Modbus, sondern MQTT. Das Gerät sendet an den
-// MQTT-Server von Symcon; die Nachrichten kommen über die "NRG-Stack InverterHub Brücke
+// MQTT-Server von Symcon; die Nachrichten kommen über die "InverterHub Fork Brücke
 // (MQTT)" in IHUB_MqttReceive() -> onMqtt(). readFast() prüft nur, ob noch Nachrichten
 // eintreffen. Geräte-ID, z. B. "MSA-280520260806" (= client_prefix-SN).
 //
