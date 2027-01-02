@@ -102,6 +102,11 @@ class IHUB_SungrowDriver implements IHUB_InverterDriverInterface
             // Fernsteuerung des Speichers (externer EMS-Modus 13050 = 3 mit Heartbeat 13080), UNGETESTET: Vorgabe aus, gemeinsame Schicht IHUB_RemoteControl.
             // Eigene Gruppe, weil 'GroupControl' hier schon Start/Stopp (13000) enthaelt und standardmaessig an ist.
             'GroupRemote' => ['caption' => 'Remote control of the battery (untested: built from the Sungrow document and other projects, off by default)', 'default' => false, 'vars' => IHUB_RemoteControl::vars()],
+            // Leistungsbegrenzung des Wechselrichter-Ausgangs (Datenblatt V1.1.80, Kap. 3.1), nur SH-Hybrid
+            'GroupLimit' => ['caption' => 'Active power limit (SH hybrid, registers 5007/5008/5039)', 'default' => false, 'vars' => [
+                ['ctl_wlim',   'Power limit (100 = off)', 'F', 'SGW.Limit',  false, 'control', 'RW 5007/5008'],
+                ['ctl_wlim_w', 'Power limit (W)',         'F', 'SGW.LimitW', false, 'control', 'RW 5007/5039'],
+            ]],
         ];
     }
 
@@ -120,6 +125,8 @@ class IHUB_SungrowDriver implements IHUB_InverterDriverInterface
             'SGW.WattReactive'  => [VARIABLETYPE_FLOAT,   ' var', -40000.0, 40000.0, 1.0,  0],
             'SGW.PowerFactor'   => [VARIABLETYPE_FLOAT,   '',        -1.0,     1.0, 0.001, 3],
             'SGW.KOhm'          => [VARIABLETYPE_FLOAT,   ' kΩ',       0.0, 65535.0, 1.0,  0],
+            'SGW.Limit'         => [VARIABLETYPE_FLOAT,   ' %',    0.0,  100.0, 1.0,  0],
+            'SGW.LimitW'        => [VARIABLETYPE_FLOAT,   ' W',    0.0, 100000.0, 100.0, 0],
         ] + IHUB_RemoteControl::profiles();
     }
 
@@ -316,6 +323,9 @@ class IHUB_SungrowDriver implements IHUB_InverterDriverInterface
         if ($hub->GetPropBool('GroupRemote')) {
             IHUB_RemoteControl::refresh(new IHUB_RemoteSungrow(), $mb, $hub);   // Fernsteuerung: Gerätetyp, Adressversatz, Kennzeichnung
         }
+        if ($hub->GetPropBool('GroupLimit')) {
+            $this->readLimit($mb, $hub);   // RW-Register: nur im langsamen Zyklus lesen (Datenblatt 1.2, Punkt 6)
+        }
         if ($mb->readInput(13000, 1) === null) {
             return; // String-WR: Energie kommt aus readFastString (5000er-Block)
         }
@@ -361,6 +371,26 @@ class IHUB_SungrowDriver implements IHUB_InverterDriverInterface
 
     public function writeControl($mb, $hub, $ident, $value)
     {
+        if ($ident === 'ctl_wlim' || $ident === 'ctl_wlim_w') {
+            if (!$hub->GetPropBool('GroupLimit')) {
+                return;
+            }
+            if (!$this->isHybrid($mb)) {
+                $hub->WarnUser(IHUB_Text::t('Sungrow: the power limit is only available on SH hybrid inverters (block 13000 not found).'));
+                return;
+            }
+            if ($ident === 'ctl_wlim') {
+                $this->writeLimitPct($mb, $hub, (float)$value);
+                return;
+            }
+            $nom = $this->nominalRaw($mb, $hub);
+            if ($nom === null) {
+                $hub->WarnUser(IHUB_Text::t('Sungrow: the rated power (register 5001) could not be read, the power limit was not set.'));
+                return;
+            }
+            $this->writeLimitW($mb, $hub, (float)$value, $nom);
+            return;
+        }
         if (strpos($ident, 'ctl_rc_') === 0) {
             // gemeinsame Fernsteuerung (externer EMS-Modus), UNGETESTET (rc_tested = false)
             IHUB_RemoteControl::control(new IHUB_RemoteSungrow(), $mb, $hub, $ident, $value);
@@ -371,6 +401,105 @@ class IHUB_SungrowDriver implements IHUB_InverterDriverInterface
             if ($mb->writeSingle(IHUB_SungrowDriver::REG_START_STOP, $val)) {
                 $hub->SetVarBool('ctl_run', (bool)$value);
             }
+        }
+    }
+
+    // ---- Leistungsbegrenzung (Datenblatt V1.1.80, Kap. 3.1) ----
+    // Schalter 5007 (0xAA an, 0x55 aus), Prozent 5008 (0,1 %), absolut 5039 (0,1 kW). Die Adressen sind die
+    // Dokumentnummern, wie beim übrigen Hybridpfad (am Gerät bestätigt). Die Register sind RW: gelesen wird nur im
+    // langsamen Zyklus, geschrieben nur bei Abweichung. Nach Abschalten oder Neustart kann der Wert verloren gehen,
+    // wenn die App "Active Power Setting Persistence" nicht auf ON hat (Datenblatt).
+    const REG_LIMIT_SW  = 5007;
+    const REG_LIMIT_PCT = 5008;
+    const REG_LIMIT_KW  = 5039;
+    const REG_RATED     = 5001;
+    const LIMIT_ON      = 0xAA;
+    const LIMIT_OFF     = 0x55;
+    const BUF_NOMINAL   = 'SgNominalRaw';
+
+    // Block 13000 vorhanden = SH-Hybrid (die String-Wechselrichter haben ihn nicht).
+    private function isHybrid($mb): bool
+    {
+        return $mb->readInput(13000, 1) !== null;
+    }
+
+    // Nennleistung in 0,1 kW (Register 5001). Bei Lesefehler der zuletzt gemerkte Wert, sonst null.
+    private function nominalRaw($mb, $hub): ?int
+    {
+        $r = $mb->readInput(self::REG_RATED, 1);
+        if ($r !== null && count($r) >= 1) {
+            $raw = (int)$mb->u16($r, 0);
+            if ($raw > 0 && $raw < 0xFFFF) {
+                $hub->DriverBufferSet(self::BUF_NOMINAL, (string)$raw);
+                return $raw;
+            }
+        }
+        $last = (int)$hub->DriverBufferGet(self::BUF_NOMINAL);
+        return $last > 0 ? $last : null;
+    }
+
+    // Schalter nur schreiben, wenn er abweicht. false bei Schreibfehler (wird gemeldet).
+    private function setLimitSwitch($mb, $hub, bool $on): bool
+    {
+        $want = $on ? self::LIMIT_ON : self::LIMIT_OFF;
+        $cur = $mb->readHolding(self::REG_LIMIT_SW, 1);
+        if ($cur !== null && count($cur) >= 1 && (int)$mb->u16($cur, 0) === $want) {
+            return true;
+        }
+        if (!$mb->writeSingle(self::REG_LIMIT_SW, $want)) {
+            $hub->WarnUser(IHUB_Text::t('Sungrow: the power limit switch (register 5007) could not be written: %s', $mb->lastError));
+            return false;
+        }
+        return true;
+    }
+
+    private function writeLimitPct($mb, $hub, float $pct): void
+    {
+        $pct = max(0.0, min(100.0, $pct));
+        if ($pct >= 100.0) {
+            $this->setLimitSwitch($mb, $hub, false);
+        } elseif ($this->setLimitSwitch($mb, $hub, true)) {
+            if (!$mb->writeSingle(self::REG_LIMIT_PCT, (int)round($pct * 10))) {
+                $hub->WarnUser(IHUB_Text::t('Sungrow: the power limit was not written: %s', $mb->lastError));
+            }
+        }
+        $this->readLimit($mb, $hub);
+    }
+
+    private function writeLimitW($mb, $hub, float $watts, int $nominalRaw): void
+    {
+        $nominalW = $nominalRaw * 100.0;
+        $watts = max(0.0, min($nominalW, $watts));
+        if ($watts >= $nominalW) {
+            $this->setLimitSwitch($mb, $hub, false);
+        } elseif ($this->setLimitSwitch($mb, $hub, true)) {
+            if (!$mb->writeSingle(self::REG_LIMIT_KW, (int)round($watts / 100.0))) {
+                $hub->WarnUser(IHUB_Text::t('Sungrow: the power limit was not written: %s', $mb->lastError));
+            }
+        }
+        $this->readLimit($mb, $hub);
+    }
+
+    // Anzeige: Schalter und Prozentwert lesen; Watt = Prozent × Nennleistung (wie beim Fronius-Treiber).
+    private function readLimit($mb, $hub): void
+    {
+        if (!$this->isHybrid($mb)) {
+            return;
+        }
+        $sw = $mb->readHolding(self::REG_LIMIT_SW, 1);
+        $pr = $mb->readHolding(self::REG_LIMIT_PCT, 1);
+        if ($sw === null || $pr === null || count($sw) < 1 || count($pr) < 1) {
+            return;
+        }
+        $on = (int)$mb->u16($sw, 0) === self::LIMIT_ON;
+        $raw = (int)$mb->u16($pr, 0);
+        $pct = ($on && $raw !== 0xFFFF) ? $raw / 10.0 : 100.0;
+        $hub->SetVarFloat('ctl_wlim', $pct);
+
+        $nom = $this->nominalRaw($mb, $hub);
+        if ($nom !== null) {
+            $hub->SetPowerScale('ctl_wlim_w', $nom * 100.0);
+            $hub->SetVarFloat('ctl_wlim_w', $pct / 100.0 * $nom * 100.0);
         }
     }
 }
