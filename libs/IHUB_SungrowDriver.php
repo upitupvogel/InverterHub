@@ -103,9 +103,9 @@ class IHUB_SungrowDriver implements IHUB_InverterDriverInterface
             // Eigene Gruppe, weil 'GroupControl' hier schon Start/Stopp (13000) enthaelt und standardmaessig an ist.
             'GroupRemote' => ['caption' => 'Remote control of the battery (untested: built from the Sungrow document and other projects, off by default)', 'default' => false, 'vars' => IHUB_RemoteControl::vars()],
             // Leistungsbegrenzung des Wechselrichter-Ausgangs (Datenblatt V1.1.80, Kap. 3.1), nur SH-Hybrid
-            'GroupLimit' => ['caption' => 'Active power limit (SH hybrid, registers 5007/5008/5039)', 'default' => false, 'vars' => [
-                ['ctl_wlim',   'Power limit (100 = off)', 'F', 'SGW.Limit',  false, 'control', 'RW 5007/5008'],
-                ['ctl_wlim_w', 'Power limit (W)',         'F', 'SGW.LimitW', false, 'control', 'RW 5007/5039'],
+            'GroupLimit' => ['caption' => 'Active power limit (SH hybrid, registers 13089/13090)', 'default' => false, 'vars' => [
+                ['ctl_wlim',   'Power limit (100 = off)', 'F', 'SGW.Limit',  false, 'control', 'RW 13089/13090'],
+                ['ctl_wlim_w', 'Power limit (W)',         'F', 'SGW.LimitW', false, 'control', 'RW 13089/13090, WMax 5001'],
             ]],
         ];
     }
@@ -404,14 +404,14 @@ class IHUB_SungrowDriver implements IHUB_InverterDriverInterface
         }
     }
 
-    // ---- Leistungsbegrenzung (Datenblatt V1.1.80, Kap. 3.1) ----
-    // Schalter 5007 (0xAA an, 0x55 aus), Prozent 5008 (0,1 %), absolut 5039 (0,1 kW). Die Adressen sind die
-    // Dokumentnummern, wie beim übrigen Hybridpfad (am Gerät bestätigt). Die Register sind RW: gelesen wird nur im
-    // langsamen Zyklus, geschrieben nur bei Abweichung. Nach Abschalten oder Neustart kann der Wert verloren gehen,
-    // wenn die App "Active Power Setting Persistence" nicht auf ON hat (Datenblatt).
-    const REG_LIMIT_SW  = 5007;
-    const REG_LIMIT_PCT = 5008;
-    const REG_LIMIT_KW  = 5039;
+    // ---- Leistungsbegrenzung am Wechselrichter-Ausgang (Datenblatt SH-Hybrid V1.1.15, Kap. 3.1) ----
+    // Schalter 13089 (0xAA an, 0x55 aus), Prozent 13090 (0,1 %, 0-1000), Bezug: Nennleistung 5001.
+    // Adressen sind die Dokumentnummern (wie der übrige Hybridpfad). Kein absoluter Watt-Wert am Ausgang im Dokument:
+    // 13074 ist die Einspeisegrenze am Netzanschlusspunkt (braucht Zähler) und wird hier nicht genutzt.
+    // Nicht angeboten bei SH50~125CX, MG5-10RL und SH5-10RL (Gerät liefert dann 0xFFFF).
+    // RW-Register: gelesen nur im langsamen Zyklus, geschrieben nur bei Abweichung (Datenblatt 1.2, Punkt 6).
+    const REG_LIMIT_SW  = 13089;
+    const REG_LIMIT_PCT = 13090;
     const REG_RATED     = 5001;
     const LIMIT_ON      = 0xAA;
     const LIMIT_OFF     = 0x55;
@@ -443,11 +443,15 @@ class IHUB_SungrowDriver implements IHUB_InverterDriverInterface
     {
         $want = $on ? self::LIMIT_ON : self::LIMIT_OFF;
         $cur = $mb->readHolding(self::REG_LIMIT_SW, 1);
+        if ($cur !== null && count($cur) >= 1 && (int)$mb->u16($cur, 0) === 0xFFFF) {
+            $hub->WarnUser(IHUB_Text::t('Sungrow: this inverter does not offer the power limit (register 13089 is not valid).'));
+            return false;
+        }
         if ($cur !== null && count($cur) >= 1 && (int)$mb->u16($cur, 0) === $want) {
             return true;
         }
         if (!$mb->writeSingle(self::REG_LIMIT_SW, $want)) {
-            $hub->WarnUser(IHUB_Text::t('Sungrow: the power limit switch (register 5007) could not be written: %s', $mb->lastError));
+            $hub->WarnUser(IHUB_Text::t('Sungrow: the power limit switch (register 13089) could not be written: %s', $mb->lastError));
             return false;
         }
         return true;
@@ -466,18 +470,12 @@ class IHUB_SungrowDriver implements IHUB_InverterDriverInterface
         $this->readLimit($mb, $hub);
     }
 
+    // Watt werden in Prozent der Nennleistung umgerechnet und über 13090 gesetzt (kein absoluter Wert am Ausgang).
     private function writeLimitW($mb, $hub, float $watts, int $nominalRaw): void
     {
         $nominalW = $nominalRaw * 100.0;
-        $watts = max(0.0, min($nominalW, $watts));
-        if ($watts >= $nominalW) {
-            $this->setLimitSwitch($mb, $hub, false);
-        } elseif ($this->setLimitSwitch($mb, $hub, true)) {
-            if (!$mb->writeSingle(self::REG_LIMIT_KW, (int)round($watts / 100.0))) {
-                $hub->WarnUser(IHUB_Text::t('Sungrow: the power limit was not written: %s', $mb->lastError));
-            }
-        }
-        $this->readLimit($mb, $hub);
+        $pct = max(0.0, min(100.0, $watts / $nominalW * 100.0));
+        $this->writeLimitPct($mb, $hub, $pct);
     }
 
     // Anzeige: Schalter und Prozentwert lesen; Watt = Prozent × Nennleistung (wie beim Fronius-Treiber).
@@ -490,6 +488,9 @@ class IHUB_SungrowDriver implements IHUB_InverterDriverInterface
         $pr = $mb->readHolding(self::REG_LIMIT_PCT, 1);
         if ($sw === null || $pr === null || count($sw) < 1 || count($pr) < 1) {
             return;
+        }
+        if ((int)$mb->u16($sw, 0) === 0xFFFF) {
+            return;   // Gerät bietet die Leistungsbegrenzung nicht an (Datenblatt: 0xFFFF = nicht verfügbar)
         }
         $on = (int)$mb->u16($sw, 0) === self::LIMIT_ON;
         $raw = (int)$mb->u16($pr, 0);
