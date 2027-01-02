@@ -3,7 +3,7 @@
 [English version: README.en.md](README.en.md)
 
 ![Symcon](https://img.shields.io/badge/Symcon-PHP--Modul-blue)
-![Modul Version](https://img.shields.io/badge/Version-0.99.19-informational)
+![Modul Version](https://img.shields.io/badge/Version-0.100.0-informational)
 ![Symcon Version](https://img.shields.io/badge/Symcon-%E2%89%A5%209.0-orange)
 ![License](https://img.shields.io/badge/License-PolyForm%20Noncommercial%201.0.0-lightgrey)
 [![PayPal](https://img.shields.io/badge/PayPal-Spenden-blue?logo=paypal)](https://paypal.me/DietmarGureth)
@@ -167,12 +167,12 @@ selben Gateway wird wiederverwendet.
 - **Nicht nutzbar im Gateway-Modus:** Treiber, die für Zusatzgeräte eine eigene Direktverbindung
   aufbauen (Zähler bei Fronius, SMA und SolarEdge, Victron).
 
-### Kacheln (`InverterHubTile`, `InverterHubEnergy`, `InverterHubMonitor`) — abgelöst
+### Kacheln (`InverterHubTile`, `InverterHubEnergy`, `InverterHubMonitor`) — entfernt (seit 0.100.0)
 
 Die Aufgabe der Visualisierung (Stromfluss-Kachel, Sankey-Diagramm, Monitoring/Diagnostik)
-übernimmt jetzt [NRGDashboard](https://github.com/DG65/NRGDashboard). Die drei Module bleiben auf
-`beta`/`main` bestehen, damit vorhandene Instanzen weiterlaufen. Ihre volle Dokumentation bleibt
-in der Git-Historie dieses Repositories erhalten.
+übernimmt [NRGDashboard](https://github.com/DG65/NRGDashboard). Die drei Module sind in dieser Fassung
+aus dem Repository entfernt. Bestehende Instanzen dieser Module funktionieren danach nicht mehr und
+müssen gelöscht werden. Ihre Dokumentation bleibt in der Git-Historie erhalten.
 
 ## Fronius und SMA: Hinweis zur SunSpec-Discovery
 
@@ -193,8 +193,7 @@ Teil des **NRG-Stack** — dem Energie-Modulverbund von DG65.
 **[Prognose](https://github.com/DG65/NRGPrognose)** liefert die Prognosen, gegen die dieses
 Projekt die Messwerte stellt. Genutzt wird davon das Modul **PV-Prognose** (Präfix `PVF`):
 
-- Der **InverterHubMonitor** (Genutzt auf `main`/`beta`, früher auf `ems-integration` entfernt —
-  Aufgabe jetzt bei NRGDashboard) berechnete aus den dort gepflegten Generatorparametern (kWp
+- Der frühere **InverterHubMonitor** (seit 0.100.0 entfernt, Aufgabe bei NRGDashboard) berechnete aus den dort gepflegten Generatorparametern (kWp
   je Generator, Performance-Ratio) zusammen mit einem Einstrahlungssensor **Erwartungswerte**
   und stellte sie dem gemessenen Ertrag gegenüber. Damit lassen sich Verschmutzung und Defekte
   erkennen (Soll/Ist-Vergleich).

@@ -88,7 +88,7 @@ $chk(strpos($src, "'caption' => 'Create bridge and connect'") !== false && strpo
 $chk(strpos($src, "'caption' => 'Please set up the connection.'") !== false && strpos($src, 'Bitte die Brücke zum ModBus Gateway eintragen') === false && strpos($src, "'Bitte IP-Adresse oder Hostname eintragen.'") === false, 'Statuszeile 104 in jedem Verbindungsweg neutral (folgt dem gespeicherten Stand)');
 $chk(strpos($src, 'no answer via the bridge') !== false && strpos($src, "'Connection error – inverter not reachable.'") !== false, 'Statuszeile 201 je Verbindungsweg (Bruecke / Direkt)');
 // --- genau EIN Alias je Modul, Muster "NRG-Stack InverterHub ..." (Mstaudi/MeterHub 20.09.2026)
-foreach (['InverterHub', 'InverterHubDiscovery', 'InverterHubBridge', 'InverterHubTile', 'InverterHubMonitor', 'InverterHubEnergy'] as $mod) {
+foreach (['InverterHub', 'InverterHubDiscovery', 'InverterHubBridge'] as $mod) {
     $j = json_decode(file_get_contents($root . "/$mod/module.json"), true);
     $chk(count($j['aliases']) === 1 && strpos($j['aliases'][0], 'NRG-Stack InverterHub') === 0, "$mod: genau ein Alias \"NRG-Stack InverterHub ...\"");
 }

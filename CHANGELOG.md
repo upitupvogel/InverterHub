@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.100.0 (2027-01-02)
+
+- **Entfernt: Kacheln Stromfluss (`InverterHubTile`), Energiefluss-Sankey (`InverterHubEnergy`) und Monitoring (`InverterHubMonitor`).** Die Aufgabe übernimmt NRGDashboard. Bestehende Instanzen dieser drei Module funktionieren nach dem Update nicht mehr und müssen gelöscht werden. Die Hinweise zur Hauslast im Hauptmodul verweisen nicht mehr auf die Kachel.
+
 ## 0.99.19 (2027-01-02)
 
 - **Sungrow SH-Hybrid: Leistungsbegrenzung auf die richtigen Register.** Schalter ist jetzt Register 13089 (0xAA an, 0x55 aus), die Prozentgrenze Register 13090 (0,1 %). Watt werden in Prozent der Nennleistung (Register 5001) umgerechnet. Die Register 5007/5008/5039 aus dem Datenblatt des String-Wechselrichters gelten am Hybrid nicht. Meldet der Schalter 0xFFFF, bietet der Wechselrichter die Begrenzung nicht an.
