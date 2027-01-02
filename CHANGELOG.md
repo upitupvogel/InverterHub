@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.99.21 (2027-01-02)
+
+- **Modulname wieder gleich dem Klassennamen.** Symcon leitet den Klassennamen aus dem Feld „name“ in `module.json` ab. Mit „InverterHub Fork“ suchte es die Klasse „InverterHubFork“ und scheiterte beim Anlegen der Instanz. Der Modulname bleibt „InverterHub“, der Bibliotheksname lautet weiter „InverterHub Fork“.
+
 ## 0.99.20 (2027-01-02)
 
 - **Fork-Name ohne Klammern.** Symcon wertete den Namen „InverterHub (Fork)“ als PHP-Code aus (Fehler „Undefined constant Fork“) und konnte das Konfigurationsformular deshalb nicht laden. Der Name lautet jetzt „InverterHub Fork“.
