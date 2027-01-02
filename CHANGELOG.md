@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.99.19 (2027-01-02)
+
+- **Sungrow SH-Hybrid: Leistungsbegrenzung auf die richtigen Register.** Schalter ist jetzt Register 13089 (0xAA an, 0x55 aus), die Prozentgrenze Register 13090 (0,1 %). Watt werden in Prozent der Nennleistung (Register 5001) umgerechnet. Die Register 5007/5008/5039 aus dem Datenblatt des String-Wechselrichters gelten am Hybrid nicht. Meldet der Schalter 0xFFFF, bietet der Wechselrichter die Begrenzung nicht an.
+- **Kennung des Forks:** Name „InverterHub (Fork)“, Autor „upitupvogel“ in `library.json` und `module.json`. Die Bibliotheks-ID bleibt unverändert.
+
 ## 0.99.18 (2026-12-30)
 
 - **Deye Fernmodus: Ein einzelner Lesefehler schaltet die Fernsteuerung nicht mehr ab.** Antwortete das Register 1100 einmal nicht, galt der schon erkannte Fernmodus bis zum nächsten langsamen Durchlauf als nicht vorhanden, und das Energiemanagement konnte nicht steuern. Jetzt bleibt der letzte Stand stehen.

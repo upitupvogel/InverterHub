@@ -1,12 +1,12 @@
 {
   "id": "{7EFE4BD7-DC14-460E-B0ED-88071197D35B}",
-  "author": "DG65",
-  "name": "NRG-Stack InverterHub",
+  "author": "upitupvogel",
+  "name": "InverterHub (Fork)",
   "url": "https://github.com/DG65/NRGInverterHub",
   "compatibility": {
     "version": "9.0"
   },
-  "version": "0.99.18",
-  "build": 339,
-  "date": 1798636278
+  "version": "0.99.19",
+  "build": 340,
+  "date": 1798896645
 }
