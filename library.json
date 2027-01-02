@@ -1,12 +1,12 @@
 {
   "id": "{7EFE4BD7-DC14-460E-B0ED-88071197D35B}",
   "author": "upitupvogel",
-  "name": "InverterHub (Fork)",
+  "name": "InverterHub Fork",
   "url": "https://github.com/upitupvogel/InverterHub",
   "compatibility": {
     "version": "9.0"
   },
-  "version": "0.99.19",
-  "build": 340,
+  "version": "0.99.20",
+  "build": 341,
   "date": 1798896645
 }

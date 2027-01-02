@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.99.20 (2027-01-02)
+
+- **Fork-Name ohne Klammern.** Symcon wertete den Namen „InverterHub (Fork)“ als PHP-Code aus (Fehler „Undefined constant Fork“) und konnte das Konfigurationsformular deshalb nicht laden. Der Name lautet jetzt „InverterHub Fork“.
+
 ## 0.99.19 (2027-01-02)
 
 - **Sungrow SH-Hybrid: Leistungsbegrenzung auf die richtigen Register.** Schalter ist jetzt Register 13089 (0xAA an, 0x55 aus), die Prozentgrenze Register 13090 (0,1 %). Watt werden in Prozent der Nennleistung (Register 5001) umgerechnet. Die Register 5007/5008/5039 aus dem Datenblatt des String-Wechselrichters gelten am Hybrid nicht. Meldet der Schalter 0xFFFF, bietet der Wechselrichter die Begrenzung nicht an.
